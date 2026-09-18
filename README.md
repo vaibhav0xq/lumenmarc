@@ -323,7 +323,7 @@ docs/brand/                     App icon (1024 x 1024 PNG) matching the site fav
 
 <div align="center">
 
-Designed and built by **vaibhav0xq**
+Designed and built by [Vaibhav Gangani](https://vaibhav0xq.com)
 
 [GitHub](https://github.com/vaibhav0xq) · [X](https://x.com/vaibhav_0xq) · [Live app](https://lumenmarc.netlify.app) · [Repository](https://github.com/vaibhav0xq/lumenmarc)
 
