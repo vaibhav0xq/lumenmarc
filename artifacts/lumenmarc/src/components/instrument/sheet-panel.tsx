@@ -76,7 +76,7 @@ export function SheetPanel({ stock, detail, detailError, history, historyError =
             {referencePrice(feed) != null ? <Figure value={feed.price} format={(n) => fmt(n)} /> : <span className="text-[16px] text-dev-dislocated">Unavailable</span>}
           </p>
           <p className="mt-1.5 font-mono text-[10.5px] text-foreground/58">
-            Chainlink, {feed.state === "held" ? `held since ${formatEt(feed.updatedAtUtc, "time")}` : feed.state === "live" ? "live" : feed.state === "stale" ? "stale" : "unavailable"}
+            Chainlink, {feed.state === "held" ? `held since ${formatEt(feed.updatedAtUtc, "time")}` : feed.state === "live" ? `updated ${formatAgo(feed.updatedAtUtc, now)}` : feed.state === "stale" ? "stale" : "unavailable"}
           </p>
         </div>
         <div>
@@ -126,7 +126,7 @@ export function SheetPanel({ stock, detail, detailError, history, historyError =
             : feed.state === "live"
               ? `live · updated ${formatAgo(feed.updatedAtUtc, now)}`
               : feed.state === "stale"
-                ? `stale · last update ${formatEt(feed.updatedAtUtc, "datetime")} ET`
+                ? `stale · last update ${formatEt(feed.updatedAtUtc, "datetime")}`
                 : "unavailable"}
           </span>
           <br />

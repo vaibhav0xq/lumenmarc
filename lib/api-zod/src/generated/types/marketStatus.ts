@@ -9,7 +9,7 @@ import type { MarketState } from './marketState';
 
 export interface MarketStatus {
   state: MarketState;
-  /** True only during the regular session (09:30 to 16:00 ET) when the Chainlink feeds update. */
+  /** True only during the regular session (09:30 to 16:00 ET). The Chainlink feeds also update outside it on weekdays. */
   isOpen: boolean;
   exchangeTimezone: string;
   nowUtc: Date;

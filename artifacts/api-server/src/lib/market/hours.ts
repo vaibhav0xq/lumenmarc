@@ -1,9 +1,9 @@
 /**
  * US equity market session calendar (NYSE/Nasdaq), maintained by LumenMarc.
  *
- * The Chainlink "Coinbase <TICKER>" feeds publish while the US market trades and hold the
- * last value on nights, weekends, holidays and corporate-action pauses. This module tells the
- * label engine whether a frozen `updatedAt` is expected (held) or anomalous (stale).
+ * The Chainlink "Coinbase <TICKER>" feeds publish 24/5: from 20:00 ET Sunday to 20:00 ET Friday,
+ * nights included. They hold the last value on weekends, holidays and corporate-action pauses.
+ * This module tells the label engine whether a frozen `updatedAt` is expected or anomalous (stale).
  */
 
 export const EXCHANGE_TZ = "America/New_York";
@@ -126,17 +126,42 @@ export function isTradingDay(dateKey: string, weekday: number): boolean {
   return weekday !== 0 && weekday !== 6 && !(dateKey in HOLIDAYS);
 }
 
+/** A feed day starts at 20:00 ET the evening before, so Monday's starts on Sunday evening. */
+const FEED_DAY_START_HOUR = 20;
+
+type CalendarDay = { year: number; month: number; day: number };
+
+function feedDay(et: EtParts): CalendarDay {
+  return addDays(et.year, et.month, et.day, et.hour >= FEED_DAY_START_HOUR ? 1 : 0);
+}
+
+function isFeedDay({ year, month, day }: CalendarDay): boolean {
+  return isTradingDay(dateKeyOf(year, month, day), new Date(Date.UTC(year, month - 1, day)).getUTCDay());
+}
+
+/** Seconds between two instants during which the feeds publish. Weekends and holidays do not count. */
+export function feedOpenSeconds(from: Date, to: Date): number {
+  let d = feedDay(toEt(from));
+  let total = 0;
+  for (;;) {
+    const prev = addDays(d.year, d.month, d.day, -1);
+    const start = etWallTimeToUtc(prev.year, prev.month, prev.day, FEED_DAY_START_HOUR, 0).getTime();
+    if (start >= to.getTime()) return Math.floor(total / 1000);
+    const end = etWallTimeToUtc(d.year, d.month, d.day, FEED_DAY_START_HOUR, 0).getTime();
+    if (isFeedDay(d)) total += Math.max(0, Math.min(end, to.getTime()) - Math.max(start, from.getTime()));
+    d = addDays(d.year, d.month, d.day, 1);
+  }
+}
+
 export interface SessionInfo {
   state: "open" | "premarket" | "afterhours" | "closed" | "holiday";
   isOpen: boolean;
-  /** True on weekdays between 04:00 and 20:00 ET (extended hours) when feeds may still publish. */
-  inExtendedHours: boolean;
+  /** True while the 24/5 feeds publish, nights included. False on weekends and holidays. */
+  feedsOpen: boolean;
   reason: string;
   holidayName: string | null;
   localTime: string;
   nowUtc: string;
-  /** Start of the current or most recent regular session (09:30 ET). */
-  lastSessionOpenUtc: string;
   nextOpenUtc: string;
   nextCloseUtc: string | null;
   /** False when `now` is outside the maintained holiday calendar; states then ignore holidays. */
@@ -162,21 +187,6 @@ function nextSessionOpen(from: EtParts, includeToday: boolean): Date {
   throw new Error("No trading day found within 20 days");
 }
 
-function lastSessionOpen(from: EtParts): Date {
-  let { year, month, day } = from;
-  const nowMinutes = from.hour * 60 + from.minute;
-  for (let i = 0; i < 20; i++) {
-    const key = dateKeyOf(year, month, day);
-    const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
-    const isToday = i === 0;
-    if (isTradingDay(key, weekday) && (!isToday || nowMinutes >= 9 * 60 + 30)) {
-      return etWallTimeToUtc(year, month, day, 9, 30);
-    }
-    ({ year, month, day } = addDays(year, month, day, -1));
-  }
-  throw new Error("No trading day found within 20 days");
-}
-
 export function getSession(now: Date = new Date()): SessionInfo {
   const et = toEt(now);
   const calendarCovered = (CALENDAR_YEARS as readonly number[]).includes(et.year);
@@ -188,9 +198,7 @@ export function getSession(now: Date = new Date()): SessionInfo {
   const localTime = `${et.dateKey} ${String(et.hour).padStart(2, "0")}:${String(et.minute).padStart(2, "0")} ET`;
   const weekend = et.weekday === 0 || et.weekday === 6;
   const holidayName = HOLIDAYS[et.dateKey] ?? null;
-  const trading = isTradingDay(et.dateKey, et.weekday);
   const closeMinutes = closeMinutesFor(et.dateKey);
-  const inExtendedHours = trading && minutes >= 4 * 60 && minutes < 20 * 60;
 
   let state: SessionInfo["state"];
   let reason: string;
@@ -223,12 +231,11 @@ export function getSession(now: Date = new Date()): SessionInfo {
   return {
     state,
     isOpen: state === "open",
-    inExtendedHours,
+    feedsOpen: isFeedDay(feedDay(et)),
     reason,
     holidayName,
     localTime,
     nowUtc: now.toISOString(),
-    lastSessionOpenUtc: lastSessionOpen(et).toISOString(),
     nextOpenUtc: nextSessionOpen(et, true).toISOString(),
     nextCloseUtc,
     calendarCovered,

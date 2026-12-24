@@ -23,17 +23,19 @@ import {
   type StockDefinition,
 } from "../b20/addresses";
 import type { ChainSnapshot, FeedRaw, TokenRaw } from "../b20/readers";
-import { EXCHANGE_TZ, getSession, type SessionInfo } from "../market/hours";
+import { EXCHANGE_TZ, feedOpenSeconds, getSession, type SessionInfo } from "../market/hours";
 import { dexLabel, type DsPair } from "../venues/dexscreener";
 
 export const THRESHOLDS_BPS = { fair: 50, elevated: 300 } as const;
 const THIN_LIQUIDITY_USD = 25_000;
+/** 24 h heartbeat plus 2 h of slack, counted only while the feeds publish. */
+const FEED_STALE_SECONDS = 26 * 3600;
 
 export const DISCLOSURES: string[] = [
   "LumenMarc is an information service. Nothing here is an offer, solicitation, recommendation or investment advice.",
   "Coinbase Tokenized Stocks are offered by Coinbase to eligible users outside the United States only. They are not available to US persons or in restricted jurisdictions.",
   "Each token is a beneficial claim on shares held in a bankruptcy-remote structure. Holders are not shareholders of record and do not vote. Read the issuer's prospectus and terms.",
-  "Reference prices are Chainlink 'Coinbase <TICKER>' total-return feeds, which update only while the US market trades. Pool prices come from public DEX data and may be delayed. Verify onchain.",
+  "Reference prices are Chainlink 'Coinbase <TICKER>' total-return feeds, which update on weekdays, nights included. They hold the last print on weekends and US market holidays. Pool prices come from public DEX data and may be delayed. Verify onchain.",
   "Premium/discount is a factual comparison of two prices, not a forecast. The 50 bps and 300 bps thresholds are LumenMarc's published conventions.",
 ];
 
@@ -96,10 +98,6 @@ export function fmtPct(pct: number): string {
   return `${sign}${Math.abs(pct).toFixed(2)}%`;
 }
 
-function weekdayName(iso: string | Date): string {
-  return new Date(iso).toLocaleDateString("en-US", { weekday: "long", timeZone: EXCHANGE_TZ });
-}
-
 export function fmtEt(iso: string | Date): string {
   return new Date(iso).toLocaleString("en-US", {
     timeZone: EXCHANGE_TZ,
@@ -147,35 +145,19 @@ export function classifyFeed(feed: FeedRaw, session: SessionInfo, now: Date): Fe
     return { ...base, ageSeconds: 0, state: "unavailable", note: `The Chainlink feed returned a non-positive answer (${feed.answerRaw}); treating the reference as unavailable.` };
   }
   const ageSeconds = Math.max(0, Math.floor(now.getTime() / 1000 - feed.updatedAtUnix));
-  const updated = feed.updatedAtUnix * 1000;
-  const lastOpen = new Date(session.lastSessionOpenUtc).getTime();
-  const nextOpen = fmtEt(session.nextOpenUtc);
+  const lastPrint = fmtEt(feed.updatedAtUtc);
   let state: FeedState;
   let note: string;
 
-  if (session.isOpen) {
-    const sinceOpenMin = (now.getTime() - lastOpen) / 60000;
-    if (updated >= lastOpen - 15 * 60000 && ageSeconds < 26 * 3600) {
-      state = "live";
-      note = `Updating during the regular US session. Last print ${fmtEt(feed.updatedAtUtc)}; the feed updates on a 0.5% move or a 24 h heartbeat.`;
-    } else if (sinceOpenMin > 20 || ageSeconds >= 26 * 3600) {
-      state = "stale";
-      note = `The US market is open but this feed has not updated since ${fmtEt(feed.updatedAtUtc)}. A corporate-action pause or a feed issue may be in effect. Do not rely on this price.`;
-    } else {
-      state = "live";
-      note = `Regular session just opened. Holding ${fmtEt(feed.updatedAtUtc)} until the first print of the day.`;
-    }
-  } else if (session.inExtendedHours) {
-    state = ageSeconds < 15 * 60 ? "live" : "held";
-    note =
-      state === "live"
-        ? `Extended hours (${session.reason.split(" · ")[0]}). Last print ${fmtEt(feed.updatedAtUtc)}.`
-        : `Extended hours. Holding the last print from ${fmtEt(feed.updatedAtUtc)}; the regular session ${session.state === "premarket" ? "opens" : "resumes"} ${nextOpen}.`;
-  } else {
+  if (!session.feedsOpen) {
     state = "held";
-    const day = weekdayName(feed.updatedAtUtc);
-    const why = session.holidayName ? `${session.holidayName}` : session.state === "closed" && session.reason.startsWith("Weekend") ? "the weekend" : "the market close";
-    note = `Holding ${day}'s last print (${fmtEt(feed.updatedAtUtc)}) over ${why}. The feed updates only while the US market trades; the next regular session ${nextOpen}.`;
+    note = `Holding the last print from ${lastPrint} over ${session.holidayName ?? "the market closure"}. The feed does not update on weekends and US market holidays.`;
+  } else if (feedOpenSeconds(new Date(feed.updatedAtUtc), now) > FEED_STALE_SECONDS) {
+    state = "stale";
+    note = `This feed missed its 24 h heartbeat. Last print ${lastPrint}. A corporate-action pause or a feed issue may be in effect. Do not rely on this price.`;
+  } else {
+    state = "live";
+    note = `Last print ${lastPrint}. The feed prints after a 0.5% move or once every 24 h, so a quiet stock can go hours without one.`;
   }
   return { ...base, ageSeconds, state, note };
 }
@@ -333,7 +315,7 @@ export function rankVenues(venues: VenueQuote[], tokenAddress: string): VenueQuo
 // ---------- per-stock ----------
 
 function headlineFor(def: StockDefinition, token: TokenRaw, feed: FeedReading, primary: VenueQuote | null): string {
-  const refPart = feed.state === "unavailable" ? "reference unavailable" : `reference ${fmtUsd(feed.price)}${feed.state === "held" ? " (held: last US close)" : feed.state === "stale" ? " (stale)" : ""}`;
+  const refPart = feed.state === "unavailable" ? "reference unavailable" : `reference ${fmtUsd(feed.price)}${feed.state === "held" ? " (held: last print)" : feed.state === "stale" ? " (stale)" : ""}`;
   if (token.totalSupply <= 0) {
     return `${def.ticker} exists onchain but has no circulating supply yet; no pools found. Chainlink ${refPart}.`;
   }
@@ -538,7 +520,7 @@ export function buildAlerts(stocks: ComputedStock[], session: SessionInfo, looka
       severity: "info",
       ticker: null,
       title: `US market closed (${session.reason.split(" · ")[0]})`,
-      detail: `All reference feeds hold their last print while pools keep trading 24/7, so premiums and discounts today reflect trading since the last US close. Next regular session ${fmtEt(session.nextOpenUtc)}.`,
+      detail: `${session.feedsOpen ? "Reference feeds keep updating from pre-market, after-hours and overnight trading." : "Reference feeds hold their last print while pools keep trading, so a gap can reflect trading since that print."} Next regular session ${fmtEt(session.nextOpenUtc)}.`,
       address: null,
       pairAddress: null,
     });
@@ -636,10 +618,10 @@ export function buildLabel(s: ComputedStock, snap: ComputedSnapshot, history: Hi
   } else {
     const bps: number = premiumBps;
     const dir = bps > 0 ? "above" : bps < 0 ? "below" : "at";
-    priceStatement = `${primary.dexLabel} (${shortAddr(primary.pairAddress)}) quotes ${fmtUsd(primary.priceUsd)}, ${fmtBps(bps)} ${dir} the Chainlink reference of ${fmtUsd(feed.price)} (${summary.deviationState}). ${feed.state === "held" ? "The reference is the last US close; pools trade around the clock, so a gap outside market hours is expected and closes at the issuer's mint and redeem edge only during US hours." : feed.state === "stale" ? "The reference is stale; treat the gap with caution." : "Both prices are current."}`;
+    priceStatement = `${primary.dexLabel} (${shortAddr(primary.pairAddress)}) quotes ${fmtUsd(primary.priceUsd)}, ${fmtBps(bps)} ${dir} the Chainlink reference of ${fmtUsd(feed.price)} (${summary.deviationState}). ${feed.state === "held" ? "The feed is closed and the reference is its last print. Pools trade around the clock, so a gap is expected until the feed reopens." : feed.state === "stale" ? "The reference is stale; treat the gap with caution." : `The reference last printed ${fmtEt(feed.updatedAtUtc)} and prints again after a 0.5% move or within 24 h.`}`;
   }
   const liquidityUsd = primary?.liquidityUsd ?? 0;
-  const referenceText = feed.state === "unavailable" ? "Chainlink reference unavailable" : `Chainlink reference ${fmtUsd(feed.price)}${feed.state === "held" ? " (last US close)" : ""}`;
+  const referenceText = feed.state === "unavailable" ? "Chainlink reference unavailable" : `Chainlink reference ${fmtUsd(feed.price)}${feed.state === "held" ? " (last print)" : ""}`;
   const shareText = !primary
     ? `${def.ticker} on Base: Coinbase-issued, ${token.totalSupply > 0 ? "no pool price available" : "no circulating supply yet"}. ${referenceText}. ${appUrl}/s/${def.ticker} via LumenMarc`
     : primary.premiumPct === null
