@@ -23,7 +23,7 @@ export const HealthCheckResponse = zod.object({
  */
 export const GetMarketStatusResponse = zod.object({
   "state": zod.enum(['open', 'premarket', 'afterhours', 'closed', 'holiday']).describe('Session state of the US reference market.'),
-  "isOpen": zod.boolean().describe('True only during the regular session (09:30 to 16:00 ET) when the Chainlink feeds update.'),
+  "isOpen": zod.boolean().describe('True only during the regular session (09:30 to 16:00 ET). The Chainlink feeds also update outside it on weekdays.'),
   "exchangeTimezone": zod.string(),
   "nowUtc": zod.coerce.date(),
   "localTime": zod.string().describe('Current exchange-local time, human readable.'),
@@ -41,7 +41,7 @@ export const GetMarketStatusResponse = zod.object({
 export const GetOverviewResponse = zod.object({
   "market": zod.object({
   "state": zod.enum(['open', 'premarket', 'afterhours', 'closed', 'holiday']).describe('Session state of the US reference market.'),
-  "isOpen": zod.boolean().describe('True only during the regular session (09:30 to 16:00 ET) when the Chainlink feeds update.'),
+  "isOpen": zod.boolean().describe('True only during the regular session (09:30 to 16:00 ET). The Chainlink feeds also update outside it on weekdays.'),
   "exchangeTimezone": zod.string(),
   "nowUtc": zod.coerce.date(),
   "localTime": zod.string().describe('Current exchange-local time, human readable.'),
@@ -85,7 +85,7 @@ export const GetOverviewResponse = zod.object({
   "roundId": zod.string().optional(),
   "updatedAtUtc": zod.coerce.date(),
   "ageSeconds": zod.number().int(),
-  "state": zod.enum(['live', 'held', 'stale', 'unavailable']).describe('live = updating during market hours; held = market closed so the last close is intentionally held; stale = market open but the feed has not updated within its bounds; unavailable = could not be read.'),
+  "state": zod.enum(['live', 'held', 'stale', 'unavailable']).describe('live = publishing and inside its 24 h heartbeat; held = weekend or US market holiday so the last print is intentionally held; stale = heartbeat missed while the feed should publish; unavailable = could not be read.'),
   "note": zod.string().describe('Plain-English explanation of the state, e.g. \"Holding Friday\'s close. The feed updates only during US market hours.\"')
 }),
   "multiplier": zod.number().describe('Real multiplier (WAD ÷ 1e18). 1.0 means one token = one share-equivalent.'),
@@ -166,7 +166,7 @@ export const ListStocksResponseItem = zod.object({
   "roundId": zod.string().optional(),
   "updatedAtUtc": zod.coerce.date(),
   "ageSeconds": zod.number().int(),
-  "state": zod.enum(['live', 'held', 'stale', 'unavailable']).describe('live = updating during market hours; held = market closed so the last close is intentionally held; stale = market open but the feed has not updated within its bounds; unavailable = could not be read.'),
+  "state": zod.enum(['live', 'held', 'stale', 'unavailable']).describe('live = publishing and inside its 24 h heartbeat; held = weekend or US market holiday so the last print is intentionally held; stale = heartbeat missed while the feed should publish; unavailable = could not be read.'),
   "note": zod.string().describe('Plain-English explanation of the state, e.g. \"Holding Friday\'s close. The feed updates only during US market hours.\"')
 }),
   "multiplier": zod.number().describe('Real multiplier (WAD ÷ 1e18). 1.0 means one token = one share-equivalent.'),
@@ -243,7 +243,7 @@ export const GetStockResponse = zod.object({
   "roundId": zod.string().optional(),
   "updatedAtUtc": zod.coerce.date(),
   "ageSeconds": zod.number().int(),
-  "state": zod.enum(['live', 'held', 'stale', 'unavailable']).describe('live = updating during market hours; held = market closed so the last close is intentionally held; stale = market open but the feed has not updated within its bounds; unavailable = could not be read.'),
+  "state": zod.enum(['live', 'held', 'stale', 'unavailable']).describe('live = publishing and inside its 24 h heartbeat; held = weekend or US market holiday so the last print is intentionally held; stale = heartbeat missed while the feed should publish; unavailable = could not be read.'),
   "note": zod.string().describe('Plain-English explanation of the state, e.g. \"Holding Friday\'s close. The feed updates only during US market hours.\"')
 }),
   "multiplier": zod.number().describe('Real multiplier (WAD ÷ 1e18). 1.0 means one token = one share-equivalent.'),
@@ -309,7 +309,7 @@ export const GetStockResponse = zod.object({
   "roundId": zod.string().optional(),
   "updatedAtUtc": zod.coerce.date(),
   "ageSeconds": zod.number().int(),
-  "state": zod.enum(['live', 'held', 'stale', 'unavailable']).describe('live = updating during market hours; held = market closed so the last close is intentionally held; stale = market open but the feed has not updated within its bounds; unavailable = could not be read.'),
+  "state": zod.enum(['live', 'held', 'stale', 'unavailable']).describe('live = publishing and inside its 24 h heartbeat; held = weekend or US market holiday so the last print is intentionally held; stale = heartbeat missed while the feed should publish; unavailable = could not be read.'),
   "note": zod.string().describe('Plain-English explanation of the state, e.g. \"Holding Friday\'s close. The feed updates only during US market hours.\"')
 }),
   "primaryVenue": zod.union([zod.object({
@@ -422,7 +422,7 @@ export const GetStockResponse = zod.object({
   "referencePrice": zod.number(),
   "poolPrice": zod.number().nullable().describe('Primary pool price in USD at that time. Null when the pool was unpriced.'),
   "premiumBps": zod.number().int().nullable(),
-  "feedState": zod.enum(['live', 'held', 'stale', 'unavailable']).optional().describe('live = updating during market hours; held = market closed so the last close is intentionally held; stale = market open but the feed has not updated within its bounds; unavailable = could not be read.')
+  "feedState": zod.enum(['live', 'held', 'stale', 'unavailable']).optional().describe('live = publishing and inside its 24 h heartbeat; held = weekend or US market holiday so the last print is intentionally held; stale = heartbeat missed while the feed should publish; unavailable = could not be read.')
 })).describe('Recent premium history (last 24h, sampled) for sparklines.'),
   "blockNumber": zod.number().int(),
   "updatedAtUtc": zod.coerce.date(),
@@ -450,7 +450,7 @@ export const GetStockHistoryResponse = zod.object({
   "referencePrice": zod.number(),
   "poolPrice": zod.number().nullable().describe('Primary pool price in USD at that time. Null when the pool was unpriced.'),
   "premiumBps": zod.number().int().nullable(),
-  "feedState": zod.enum(['live', 'held', 'stale', 'unavailable']).optional().describe('live = updating during market hours; held = market closed so the last close is intentionally held; stale = market open but the feed has not updated within its bounds; unavailable = could not be read.')
+  "feedState": zod.enum(['live', 'held', 'stale', 'unavailable']).optional().describe('live = publishing and inside its 24 h heartbeat; held = weekend or US market holiday so the last print is intentionally held; stale = heartbeat missed while the feed should publish; unavailable = could not be read.')
 }))
 })
 
@@ -568,7 +568,7 @@ export const GetPortfolioResponse = zod.object({
   "multiplier": zod.number(),
   "referencePrice": zod.number(),
   "valueUsd": zod.number(),
-  "feedState": zod.enum(['live', 'held', 'stale', 'unavailable']).describe('live = updating during market hours; held = market closed so the last close is intentionally held; stale = market open but the feed has not updated within its bounds; unavailable = could not be read.')
+  "feedState": zod.enum(['live', 'held', 'stale', 'unavailable']).describe('live = publishing and inside its 24 h heartbeat; held = weekend or US market holiday so the last print is intentionally held; stale = heartbeat missed while the feed should publish; unavailable = could not be read.')
 })).describe('Only tokens with a non-zero balance.'),
   "totalValueUsd": zod.number(),
   "totalShareEquivalents": zod.number(),

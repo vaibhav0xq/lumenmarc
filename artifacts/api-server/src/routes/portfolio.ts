@@ -62,7 +62,7 @@ router.get("/portfolio/:account", async (req, res): Promise<void> => {
       note:
         positions.length === 0
           ? "This account holds none of the 13 Coinbase tokenized stocks on Base (balances read onchain at the current block)."
-          : `Values use the Chainlink 'Coinbase <TICKER>' reference prices${held ? " (currently holding the last US close)" : ""}, not pool prices. Share-equivalents = token balance × multiplier, read via scaledBalanceOf. Read-only onchain data; not a statement of account.`,
+          : `Values use the Chainlink 'Coinbase <TICKER>' reference prices${held ? " (currently holding the last print)" : ""}, not pool prices. Share-equivalents = token balance × multiplier, read via scaledBalanceOf. Read-only onchain data; not a statement of account.`,
       updatedAtUtc: new Date(),
     }),
   );

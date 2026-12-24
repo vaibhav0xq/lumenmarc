@@ -106,7 +106,7 @@ export default function About() {
 
             <Prose>
               <p><strong>The stablecoin rule:</strong> A pool quoted against an asset that is not USD-comparable is <State>unpriced</State>. LumenMarc never converts a non-USD quote to USD; if a token only trades against WETH, it shows as unpriced.</p>
-              <p><strong>The 20-minute stale rule:</strong> When the US market is closed, the reference feed holds the last regular-session print (shown as <State>held</State>). If the market has been open for more than 20 minutes without a new print, the feed is marked <State>stale</State>.</p>
+              <p><strong>The stale rule:</strong> Reference feeds print after a 0.5% move or once every 24 hours, on weekdays and nights. On weekends and US market holidays they hold the last print (shown as <State>held</State>). A feed is marked <State>stale</State> only when it goes 26 hours without a print, not counting weekends and holidays.</p>
               <p><strong>The dial scale:</strong> The main instrument dial maps 1 basis point to 0.6 degrees of rotation.</p>
             </Prose>
           </Section>

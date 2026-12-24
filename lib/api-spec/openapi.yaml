@@ -257,7 +257,7 @@ components:
           $ref: "#/components/schemas/MarketState"
         isOpen:
           type: boolean
-          description: True only during the regular session (09:30 to 16:00 ET) when the Chainlink feeds update.
+          description: True only during the regular session (09:30 to 16:00 ET). The Chainlink feeds also update outside it on weekdays.
         exchangeTimezone:
           type: string
           example: America/New_York
@@ -280,7 +280,7 @@ components:
           type: ["string", "null"]
     FeedState:
       type: string
-      description: live = updating during market hours; held = market closed so the last close is intentionally held; stale = market open but the feed has not updated within its bounds; unavailable = could not be read.
+      description: live = publishing and inside its 24 h heartbeat; held = weekend or US market holiday so the last print is intentionally held; stale = heartbeat missed while the feed should publish; unavailable = could not be read.
       enum: [live, held, stale, unavailable]
     FeedReading:
       type: object

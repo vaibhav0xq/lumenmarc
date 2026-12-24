@@ -7,7 +7,7 @@
  */
 
 /**
- * live = updating during market hours; held = market closed so the last close is intentionally held; stale = market open but the feed has not updated within its bounds; unavailable = could not be read.
+ * live = publishing and inside its 24 h heartbeat; held = weekend or US market holiday so the last print is intentionally held; stale = heartbeat missed while the feed should publish; unavailable = could not be read.
  */
 export type FeedState = typeof FeedState[keyof typeof FeedState];
 

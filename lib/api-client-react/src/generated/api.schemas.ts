@@ -30,7 +30,7 @@ export const MarketState = {
 
 export interface MarketStatus {
   state: MarketState;
-  /** True only during the regular session (09:30 to 16:00 ET) when the Chainlink feeds update. */
+  /** True only during the regular session (09:30 to 16:00 ET). The Chainlink feeds also update outside it on weekdays. */
   isOpen: boolean;
   exchangeTimezone: string;
   nowUtc: string;
@@ -46,7 +46,7 @@ export interface MarketStatus {
 }
 
 /**
- * live = updating during market hours; held = market closed so the last close is intentionally held; stale = market open but the feed has not updated within its bounds; unavailable = could not be read.
+ * live = publishing and inside its 24 h heartbeat; held = weekend or US market holiday so the last print is intentionally held; stale = heartbeat missed while the feed should publish; unavailable = could not be read.
  */
 export type FeedState = typeof FeedState[keyof typeof FeedState];
 
